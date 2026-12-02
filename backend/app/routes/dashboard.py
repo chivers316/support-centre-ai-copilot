@@ -3,7 +3,7 @@ from threading import Lock
 
 from fastapi import APIRouter
 
-from app.services.vector_store import collection
+from app.services.vector_store import count_chunks_for_documents
 
 router = APIRouter()
 
@@ -26,7 +26,9 @@ def dashboard():
         UPLOAD_FOLDER.glob("*.pdf")
     )
 
-    chunk_count = collection.count()
+    chunk_count = count_chunks_for_documents(
+        [document.name for document in documents]
+    )
 
     latest_file = None
 

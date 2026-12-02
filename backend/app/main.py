@@ -1,8 +1,11 @@
-from pathlib import Path
-from fastapi import FastAPI, UploadFile, File
+import os
+import tempfile
+from pathlib import Path, PureWindowsPath
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from app.services.pdf_service import extract_text
 from app.services.chunk_service import chunk_text
-from app.services.vector_store import add_chunks
+from app.services.vector_store import replace_chunks
 from app.routes.chat import router as chat_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.documents import router as documents_router
@@ -45,22 +48,41 @@ async def root():
 async def upload_pdf(
     file: UploadFile = File(...)
 ):
-    file_path = UPLOAD_FOLDER / file.filename
+    filename = file.filename
+    if (
+        not filename
+        or Path(filename).name != filename
+        or PureWindowsPath(filename).name != filename
+        or Path(filename).suffix.lower() != ".pdf"
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a PDF with a valid filename"
+        )
 
-    with open(file_path, "wb") as buffer:
-        buffer.write(await file.read())
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=UPLOAD_FOLDER,
+            prefix=".upload-",
+            suffix=".tmp",
+            delete=False
+        ) as temporary_file:
+            temporary_file.write(await file.read())
+            temporary_path = Path(temporary_file.name)
 
-    text = extract_text(str(file_path))
+        text = extract_text(str(temporary_path))
+        chunks = chunk_text(text)
 
-    chunks = chunk_text(text)
+        replace_chunks(filename, chunks)
+        os.replace(temporary_path, UPLOAD_FOLDER / filename)
 
-    add_chunks(
-        file.filename,
-        chunks
-    )
+    finally:
+        if temporary_path and temporary_path.exists():
+            temporary_path.unlink()
 
     return {
-        "filename": file.filename,
+        "filename": filename,
         "characters": len(text),
         "chunks_created": len(chunks)
     }
