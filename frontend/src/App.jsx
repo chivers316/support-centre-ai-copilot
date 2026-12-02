@@ -3,6 +3,10 @@ import ChatWindow from "./components/ChatWindow.jsx";
 import Icon from "./components/Icon.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
+
 const suggestedQuestions = [
   "How many days annual leave do employees get?",
   "What pension contribution does the company provide?",
@@ -24,7 +28,7 @@ function App() {
 
   const loadDocuments = useCallback(async () => {
     try {
-      const response = await fetch("http://127.0.0.1:8000/documents");
+      const response = await fetch(`${API_BASE_URL}/documents`);
       if (!response.ok) {
         throw new Error("Unable to load documents");
       }
@@ -54,7 +58,7 @@ function App() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const response = await fetch("http://127.0.0.1:8000/dashboard");
+      const response = await fetch(`${API_BASE_URL}/dashboard`);
       if (!response.ok) {
         throw new Error("Unable to load dashboard");
       }
@@ -95,7 +99,7 @@ function App() {
     setLoading(true);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/chat", {
+      const response = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -108,6 +112,21 @@ function App() {
       });
 
       const data = await response.json();
+      if (!response.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((issue) => issue.msg).join("; ")
+          : data.detail;
+        throw new Error(
+          typeof detail === "string"
+            ? detail
+            : `Chat request failed (${response.status}).`
+        );
+      }
+
+      if (typeof data.answer !== "string" || !data.answer.trim()) {
+        throw new Error("The assistant returned an empty answer.");
+      }
+
       setMessages((previousMessages) => [
         ...previousMessages,
         {
@@ -119,11 +138,14 @@ function App() {
       await loadDashboard();
     } catch (error) {
       console.error("Unable to send question", error);
+      const errorMessage = error instanceof Error
+        ? error.message
+        : "Please try again.";
       setMessages((previousMessages) => [
         ...previousMessages,
         {
           role: "assistant",
-          content: "Unable to connect to the backend."
+          content: `Unable to get an answer: ${errorMessage}`
         }
       ]);
     } finally {
@@ -140,7 +162,7 @@ function App() {
     formData.append("file", file);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/upload", {
+      const response = await fetch(`${API_BASE_URL}/upload`, {
         method: "POST",
         body: formData
       });
@@ -172,7 +194,7 @@ function App() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/documents/${filename}`,
+        `${API_BASE_URL}/documents/${encodeURIComponent(filename)}`,
         { method: "DELETE" }
       );
 

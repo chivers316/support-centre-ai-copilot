@@ -2,8 +2,10 @@ import chromadb
 import uuid
 from threading import Lock
 
+from app.config import CHROMA_PATH
+
 client = chromadb.PersistentClient(
-    path="./chroma"
+    path=CHROMA_PATH
 )
 
 collection = client.get_or_create_collection(

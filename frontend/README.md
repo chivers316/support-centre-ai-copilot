@@ -1,16 +1,52 @@
-# React + Vite
+# Support Centre AI Copilot
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Run locally
 
-Currently, two official plugins are available:
+1. In `backend/`, copy `.env.example` to `.env`, install the Python
+   dependencies, and start the API:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+   ```powershell
+   Copy-Item .env.example .env
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload
+   ```
 
-## React Compiler
+2. In `frontend/`, copy `.env.example` to `.env` and set
+   `VITE_API_BASE_URL` if the backend is not at `http://localhost:8000`.
+   Install dependencies and start the frontend:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   ```powershell
+   Copy-Item .env.example .env
+   npm install
+   npm run dev
+   ```
 
-## Expanding the ESLint configuration
+`backend/.env.example` documents the configurable API CORS origins, upload
+directory, ChromaDB path, and persistent metrics database path.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Production build
+
+Set `VITE_API_BASE_URL` to the deployed backend URL before building, then run:
+
+```powershell
+npm run build
+```
+
+The generated site is written to `dist/`.
+
+## Verify the document lifecycle and metrics
+
+Run the backend unit tests from `backend/`:
+
+```powershell
+python -m unittest app.test_metrics_store app.test_vector_lifecycle
+```
+
+For an end-to-end smoke test in the running app:
+
+1. Upload a PDF and confirm the document and chunk counts increase.
+2. Upload updated content using the same filename; confirm the chunk count
+   reflects the replacement rather than accumulating the old chunks.
+3. Delete the PDF; confirm the document and chunk counts decrease.
+4. Ask a chat question and confirm “Questions asked” increments.
+5. Restart the backend and refresh the page; confirm the question count remains.

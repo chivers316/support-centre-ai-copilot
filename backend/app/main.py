@@ -3,6 +3,11 @@ import tempfile
 from pathlib import Path, PureWindowsPath
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from app.config import FRONTEND_ORIGINS, UPLOAD_FOLDER
 from app.services.pdf_service import extract_text
 from app.services.chunk_service import chunk_text
 from app.services.vector_store import replace_chunks
@@ -15,13 +20,11 @@ app = FastAPI()
 
 @app.on_event("startup")
 def load_knowledge_base():
-    pass
+    UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173"
-    ],
+    allow_origins=FRONTEND_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
@@ -33,8 +36,7 @@ app.include_router(chat_router)
 
 app.include_router(dashboard_router)
 
-UPLOAD_FOLDER = Path("uploads")
-UPLOAD_FOLDER.mkdir(exist_ok=True)
+UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
 
 
 @app.get("/")

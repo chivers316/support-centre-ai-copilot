@@ -4,13 +4,14 @@ import unittest
 from unittest.mock import Mock
 
 chromadb_stub = types.ModuleType("chromadb")
-vector_collection = Mock()
 chroma_client = Mock()
-chroma_client.get_or_create_collection.return_value = vector_collection
+chroma_client.get_or_create_collection.return_value = Mock()
 chromadb_stub.PersistentClient = Mock(return_value=chroma_client)
-sys.modules["chromadb"] = chromadb_stub
+sys.modules.setdefault("chromadb", chromadb_stub)
 
 from app.services import vector_store
+
+vector_collection = vector_store.collection
 
 
 class VectorLifecycleTests(unittest.TestCase):

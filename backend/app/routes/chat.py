@@ -1,16 +1,23 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from typing import Literal
 
 from app.routes.dashboard import record_question
-from app.services.rag_service import generate_answer
+from app.services.rag_service import EmptyAnswerError, generate_answer
 
 router = APIRouter()
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+    source: str | None = None
 
 
 class ChatRequest(BaseModel):
     question: str
     documents: list[str] | None = None
-    history: list[dict[str, str]] = Field(default_factory=list)
+    history: list[ChatMessage] = Field(default_factory=list)
 
 
 @router.post("/chat")
@@ -22,10 +29,20 @@ def chat(request: ChatRequest):
     print("Documents:", request.documents)
     print("=" * 50)
 
-    answer = generate_answer(
-        request.question,
-        request.documents,
-        request.history
-    )
+    try:
+        answer = generate_answer(
+            request.question,
+            request.documents,
+            [
+                message.model_dump(exclude_none=True)
+                for message in request.history
+            ]
+        )
+    except EmptyAnswerError as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error)
+        ) from error
+
     record_question()
     return answer

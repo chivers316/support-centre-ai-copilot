@@ -1,22 +1,17 @@
-from pathlib import Path
-from threading import Lock
-
 from fastapi import APIRouter
 
+from app.config import UPLOAD_FOLDER
+from app.services.metrics_store import (
+    get_questions_asked,
+    increment_questions_asked
+)
 from app.services.vector_store import count_chunks_for_documents
 
 router = APIRouter()
 
-UPLOAD_FOLDER = Path("uploads")
-
-questions_asked = 0
-questions_asked_lock = Lock()
-
 
 def record_question():
-    global questions_asked
-    with questions_asked_lock:
-        questions_asked += 1
+    increment_questions_asked()
 
 
 @router.get("/dashboard")
@@ -39,12 +34,9 @@ def dashboard():
             key=lambda f: f.stat().st_mtime
         ).name
 
-    with questions_asked_lock:
-        question_count = questions_asked
-
     return {
         "documents": len(documents),
         "chunks": chunk_count,
-        "questionsAsked": question_count,
+        "questionsAsked": get_questions_asked(),
         "latestUpload": latest_file
     }

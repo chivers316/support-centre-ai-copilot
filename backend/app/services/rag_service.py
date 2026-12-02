@@ -12,6 +12,26 @@ client = OpenAI(
     base_url="https://openrouter.ai/api/v1"
 )
 
+NOT_FOUND_ANSWER = "I could not find that information in the uploaded documents."
+
+
+class EmptyAnswerError(RuntimeError):
+    pass
+
+
+def _is_not_found_answer(answer: str) -> bool:
+    normalized_answer = " ".join(answer.casefold().split())
+    return any(
+        phrase in normalized_answer
+        for phrase in (
+            "i could not find that information",
+            "i couldn't find that information",
+            "i cannot find that information",
+            "i don't have enough information",
+            "not enough information in the provided context"
+        )
+    )
+
 
 def retrieve_context(
     question: str,
@@ -106,16 +126,24 @@ def generate_answer(
     context = result["context"]
     source = result["source"]
 
+    if not context.strip() and not history_text.strip():
+        return {
+            "answer": NOT_FOUND_ANSWER,
+            "source": None
+        }
+
     prompt = f"""
 You are a support centre AI assistant.
 
-Use both the supplied context and the conversation history.
+Use both the supplied context and the conversation history. If the context is
+empty, answer only when the conversation history directly supports the answer.
 
 Answer the user's question in a complete sentence.
 
-If the answer cannot be found in the context, say:
+If the answer cannot be found in the context or conversation history, respond
+exactly with:
 
-'I could not find that information in the uploaded documents.'
+{NOT_FOUND_ANSWER}
 
 Conversation History:
 
@@ -137,8 +165,12 @@ Question:
             }
         ]
     )
+    answer = response.choices[0].message.content
+
+    if not answer or not answer.strip():
+        raise EmptyAnswerError("The answer provider returned an empty response.")
 
     return {
-        "answer": response.choices[0].message.content,
-        "source": source
+        "answer": answer,
+        "source": None if answer and _is_not_found_answer(answer) else source
     }

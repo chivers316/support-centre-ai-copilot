@@ -3,11 +3,10 @@ from pathlib import PureWindowsPath
 
 from fastapi import APIRouter, HTTPException
 
+from app.config import UPLOAD_FOLDER
 from app.services.vector_store import delete_chunks
 
 router = APIRouter()
-
-UPLOAD_FOLDER = Path("uploads")
 
 
 @router.get("/documents")
