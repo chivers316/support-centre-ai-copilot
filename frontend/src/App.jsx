@@ -1,78 +1,126 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import ChatWindow from "./components/ChatWindow.jsx";
+import Icon from "./components/Icon.jsx";
+import Sidebar from "./components/Sidebar.jsx";
+
+const suggestedQuestions = [
+  "How many days annual leave do employees get?",
+  "What pension contribution does the company provide?",
+  "Is MFA mandatory?",
+  "How often must cyber security training be completed?",
+  "Who provides internet access?"
+];
 
 function App() {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
-
-  const suggestedQuestions = [
-    "How many days annual leave do employees get?",
-    "What pension contribution does the company provide?",
-    "Is MFA mandatory?",
-    "How often must cyber security training be completed?",
-    "Who provides internet access?"
-  ];
-
   const [documents, setDocuments] = useState([]);
   const [selectedDocuments, setSelectedDocuments] = useState([]);
+  const [dashboard, setDashboard] = useState(null);
+  const [notification, setNotification] = useState(null);
+  const loadedDocuments = useRef([]);
+  const hasLoadedDocuments = useRef(false);
 
-    useEffect(() => {
+  const loadDocuments = useCallback(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:8000/documents");
+      if (!response.ok) {
+        throw new Error("Unable to load documents");
+      }
 
-      loadDocuments();
+      const data = await response.json();
+      setDocuments(data.documents);
+      const newDocuments = data.documents.filter(
+        (document) => !loadedDocuments.current.includes(document)
+      );
+      if (!hasLoadedDocuments.current) {
+        setSelectedDocuments(data.documents);
+        hasLoadedDocuments.current = true;
+      } else {
+        setSelectedDocuments((previousDocuments) =>
+          data.documents.filter(
+            (document) =>
+              previousDocuments.includes(document) ||
+              newDocuments.includes(document)
+          )
+        );
+      }
+      loadedDocuments.current = data.documents;
+    } catch (error) {
+      console.error("Unable to load documents", error);
+    }
+  }, []);
 
-    }, []);
+  const loadDashboard = useCallback(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:8000/dashboard");
+      if (!response.ok) {
+        throw new Error("Unable to load dashboard");
+      }
+
+      setDashboard(await response.json());
+    } catch (error) {
+      console.error("Unable to load dashboard", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    const loadInitialData = async () => {
+      await Promise.all([loadDocuments(), loadDashboard()]);
+    };
+
+    loadInitialData();
+  }, [loadDocuments, loadDashboard]);
+
+  useEffect(() => {
+    if (!notification) return undefined;
+
+    const timeout = window.setTimeout(() => {
+      setNotification(null);
+    }, 3500);
+
+    return () => window.clearTimeout(timeout);
+  }, [notification]);
 
   const askQuestion = async () => {
     if (!question.trim()) return;
 
-    const userMessage = {
-      role: "user",
-      content: question
-    };
-
-    setMessages(prev => [...prev, userMessage]);
-
     const currentQuestion = question;
-
+    setMessages((previousMessages) => [
+      ...previousMessages,
+      { role: "user", content: currentQuestion }
+    ]);
     setQuestion("");
     setLoading(true);
 
-        console.log(
-        "Selected Documents JSX: ",
-            selectedDocuments
-        );
-
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/chat",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-            body: JSON.stringify({
-              question: currentQuestion,
-              documents: selectedDocuments,
-              history: messages
-            })
-        }
-      );
+      const response = await fetch("http://127.0.0.1:8000/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          question: currentQuestion,
+          documents: selectedDocuments,
+          history: messages
+        })
+      });
 
       const data = await response.json();
-
-      const assistantMessage = {
-        role: "assistant",
-        content: data.answer,
-        source: data.source
-      };
-
-      setMessages(prev => [
-        ...prev,
-        assistantMessage
+      setMessages((previousMessages) => [
+        ...previousMessages,
+        {
+          role: "assistant",
+          content: data.answer,
+          source: data.source
+        }
       ]);
+      await loadDashboard();
     } catch (error) {
-      setMessages(prev => [
-        ...prev,
+      console.error("Unable to send question", error);
+      setMessages((previousMessages) => [
+        ...previousMessages,
         {
           role: "assistant",
           content: "Unable to connect to the backend."
@@ -84,281 +132,143 @@ function App() {
   };
 
   const uploadFile = async (event) => {
-
-    const file = event.target.files[0];
-
+    const input = event.currentTarget;
+    const file = input.files[0];
     if (!file) return;
 
     const formData = new FormData();
-
-    formData.append(
-      "file",
-      file
-    );
+    formData.append("file", file);
 
     try {
-
-      const response = await fetch(
-        "http://127.0.0.1:8000/upload",
-        {
-          method: "POST",
-          body: formData
-        }
-      );
+      const response = await fetch("http://127.0.0.1:8000/upload", {
+        method: "POST",
+        body: formData
+      });
 
       if (!response.ok) {
         throw new Error("Upload failed");
       }
 
       await response.json();
-
-      await loadDocuments();
-
-      alert(`${file.name} uploaded successfully`);
-
+      await Promise.all([loadDocuments(), loadDashboard()]);
+      setNotification({
+        type: "success",
+        message: `${file.name} uploaded successfully`
+      });
     } catch (error) {
-
       console.error(error);
-
-      alert("Upload failed");
-
+      setNotification({
+        type: "error",
+        message: "Upload failed. Please try again."
+      });
+    } finally {
+      input.value = "";
     }
   };
 
-  const loadDocuments = async () => {
-
-      try {
-
-          const response = await fetch(
-              "http://127.0.0.1:8000/documents"
-          );
-
-          const data =
-              await response.json();
-
-          setDocuments(data.documents);
-          setSelectedDocuments(data.documents);
-
-      } catch (error) {
-
-          console.error(
-              "Unable to load documents",
-              error
-          );
-
-      }
-  };
-
   const deleteDocument = async (filename) => {
-
-    const confirmed = window.confirm(
-      `Delete ${filename}?`
-    );
-
+    const confirmed = window.confirm(`Delete ${filename}?`);
     if (!confirmed) return;
 
     try {
-
       const response = await fetch(
         `http://127.0.0.1:8000/documents/${filename}`,
-        {
-          method: "DELETE"
-        }
+        { method: "DELETE" }
       );
 
       if (!response.ok) {
         throw new Error("Delete failed");
       }
 
-      await loadDocuments();
-
+      await Promise.all([loadDocuments(), loadDashboard()]);
+      setNotification({
+        type: "success",
+        message: `${filename} deleted`
+      });
     } catch (error) {
-
       console.error(error);
-
-      alert("Failed to delete document");
-
+      setNotification({
+        type: "error",
+        message: "Failed to delete document. Please try again."
+      });
     }
   };
 
   const toggleDocument = (document) => {
-
-    setSelectedDocuments(prev => {
-
-      if (prev.includes(document)) {
-        return prev.filter(
-          d => d !== document
-        );
+    setSelectedDocuments((previousDocuments) => {
+      if (previousDocuments.includes(document)) {
+        return previousDocuments.filter((item) => item !== document);
       }
 
-      return [
-        ...prev,
-        document
-      ];
-
+      return [...previousDocuments, document];
     });
-
   };
 
   return (
-    <div className="h-screen bg-slate-100">
-      <div className="bg-slate-900 text-white p-4 text-2xl font-bold">
-        🤖 Support Centre AI Copilot
-      </div>
-
-      <div className="flex h-[calc(100vh-72px)]">
-        <div className="w-80 bg-white border-r p-4">
-          <h2 className="font-bold mb-4">
-            Documents
-          </h2>
-
-      {documents.map((doc) => (
-
-        <div
-          key={doc}
-          className="mb-2 flex items-center justify-between"
-        >
-
-          <div className="flex gap-2">
-
-            <input
-              type="checkbox"
-              checked={
-                selectedDocuments.includes(doc)
-              }
-              onChange={() =>
-                toggleDocument(doc)
-              }
-            />
-
-            <span>{doc}</span>
-
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-100 text-slate-900">
+      <header className="z-10 flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950 px-5 py-3 text-white shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-indigo-500/15 p-2 text-indigo-300">
+            <Icon name="assistant" className="h-6 w-6" />
           </div>
-
-          <button
-            onClick={() => deleteDocument(doc)}
-            className="text-red-500 hover:text-red-700"
-            title="Delete"
-          >
-            🗑
-          </button>
-
+          <div>
+            <h1 className="text-base font-semibold tracking-tight sm:text-lg">
+              Support Centre Copilot
+            </h1>
+            <p className="hidden text-xs text-slate-400 sm:block">
+              Your workplace knowledge assistant
+            </p>
+          </div>
         </div>
-
-      ))}
-
-          <div className="mt-6">
-
-            <label
-              className="block bg-blue-600 text-white text-center p-3 rounded cursor-pointer hover:bg-blue-700"
-            >
-              Upload PDF
-
-              <input
-                type="file"
-                accept=".pdf"
-                className="hidden"
-                onChange={uploadFile}
-              />
-
-            </label>
-
-          </div>
-
-          <hr className="my-6" />
-
-          <h2 className="font-bold mb-4">
-            Suggested Questions
-          </h2>
-
-          <select
-            className="w-full border rounded p-2"
-            onChange={(e) => setQuestion(e.target.value)}
-          >
-            <option value="">
-              Select a question...
-            </option>
-
-            {suggestedQuestions.map((q) => (
-              <option
-                key={q}
-                value={q}
-              >
-                {q}
-              </option>
-            ))}
-          </select>
+        <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs font-medium text-emerald-300">
+          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          Ready
         </div>
+      </header>
 
-        <div className="flex-1 flex flex-col">
-          <div className="flex-1 overflow-auto p-6">
-            {messages.map((message, index) => (
-              <div
-                key={index}
-                className={`mb-4 flex ${
-                  message.role === "user"
-                    ? "justify-end"
-                    : "justify-start"
-                }`}
-              >
-                <div
-                  className={`max-w-3xl rounded-lg p-4 ${
-                    message.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-white shadow"
-                  }`}
-                >
-                  <div className="font-bold mb-2">
-                    {message.role === "user"
-                      ? "You"
-                      : "Assistant"}
-                  </div>
-
-                  <div>
-                    {message.content}
-                  </div>
-
-                  {message.source && (
-                    <div className="mt-3 border-t pt-2 text-xs text-slate-500">
-                      📄 Source: {message.source}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {loading && (
-              <div className="flex justify-start">
-                <div className="bg-white shadow rounded-lg p-4">
-                  🤖 Assistant is thinking...
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white border-t p-4 flex gap-2">
-            <input
-              className="flex-1 border rounded p-3"
-              placeholder="Ask a question..."
-              value={question}
-              onChange={(e) =>
-                setQuestion(e.target.value)
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  askQuestion();
-                }
-              }}
+      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+        <Sidebar
+          documents={documents}
+          selectedDocuments={selectedDocuments}
+          suggestedQuestions={suggestedQuestions}
+          onToggleDocument={toggleDocument}
+          onDeleteDocument={deleteDocument}
+          onUploadFile={uploadFile}
+          onSelectQuestion={setQuestion}
+        />
+        <ChatWindow
+          dashboard={dashboard}
+          messages={messages}
+          loading={loading}
+          question={question}
+          onQuestionChange={setQuestion}
+          onSubmit={askQuestion}
+        />
+        {notification && (
+          <div
+            role={notification.type === "error" ? "alert" : "status"}
+            className={`absolute right-4 top-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${
+              notification.type === "error"
+                ? "border-rose-200 bg-white text-rose-700"
+                : "border-emerald-200 bg-white text-emerald-700"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                notification.type === "error" ? "bg-rose-500" : "bg-emerald-500"
+              }`}
             />
-
+            <span>{notification.message}</span>
             <button
-              className="bg-blue-600 text-white px-6 rounded hover:bg-blue-700"
-              onClick={askQuestion}
+              type="button"
+              onClick={() => setNotification(null)}
+              className="ml-2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Dismiss notification"
             >
-              Send
+              ×
             </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

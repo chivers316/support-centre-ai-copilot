@@ -13,7 +13,10 @@ client = OpenAI(
 )
 
 
-def retrieve_context(question: str, selected_documents: list[str] = []):
+def retrieve_context(
+    question: str,
+    selected_documents: list[str] | None = None
+):
     
     results = collection.query(
         query_texts=[question],
@@ -35,7 +38,7 @@ def retrieve_context(question: str, selected_documents: list[str] = []):
     filtered_documents = []
     filtered_metadatas = []
 
-    if selected_documents:
+    if selected_documents is not None:
 
         for doc, metadata in zip(
             documents_found,
@@ -69,7 +72,12 @@ def retrieve_context(question: str, selected_documents: list[str] = []):
     }
 
 
-def generate_answer(question: str, documents: list[str] = [], history: list = []):
+def generate_answer(
+    question: str,
+    documents: list[str] | None = None,
+    history: list[dict[str, str]] | None = None
+):
+    history = history or []
 
     history_text = ""
 
@@ -80,7 +88,20 @@ def generate_answer(question: str, documents: list[str] = [], history: list = []
             f"{message['content']}\n"
         )
 
-    result = retrieve_context(question, documents)
+    previous_user_question = next(
+        (
+            message["content"]
+            for message in reversed(history)
+            if message.get("role") == "user" and message.get("content")
+        ),
+        None
+    )
+    retrieval_question = (
+        f"{previous_user_question}\n{question}"
+        if previous_user_question
+        else question
+    )
+    result = retrieve_context(retrieval_question, documents)
 
     context = result["context"]
     source = result["source"]

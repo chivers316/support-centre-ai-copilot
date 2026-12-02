@@ -6,6 +6,7 @@ from app.services.vector_store import add_chunks
 from app.routes.chat import router as chat_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.documents import router as documents_router
+from app.routes.dashboard import router as dashboard_router
 
 app = FastAPI()
 
@@ -26,6 +27,8 @@ app.add_middleware(
 app.include_router(documents_router)
 
 app.include_router(chat_router)
+
+app.include_router(dashboard_router)
 
 UPLOAD_FOLDER = Path("uploads")
 UPLOAD_FOLDER.mkdir(exist_ok=True)
